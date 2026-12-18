@@ -4,17 +4,7 @@ This is a hexagonal version of the classic [2048](https://play2048.co/).
 
 **[Play it here →](https://2048hexagon.com)**
 
-### Spawn rules
-
-Because this is not a square like the regular one I've been tweaking the game to make it winnable and as fair as possible. For example the small hexagon version
-most likely cannot be beaten, so I reduce the win condition to 512.
-
-| Board  | Cells | Starter spawn | Per-turn spawn count                  | Spawned tile values |
-| ------ | ----- | ------------- | ------------------------------------- | ------------------- |
-| Small  | 7     | 2 × `2`       | 1 tile                                | 100% `2` · 0% `4`   |
-| Normal | 19    | 3 × `2`       | 50% chance of 1 tile · 50% of 2 tiles | 80% `2` · 20% `4`   |
-
-Small never spawns a `4` — board pressure already comes from running out of space, so a stray high-value tile would be pure friction. Normal can spawn 4s and occasionally adds two tiles at once to keep the larger board filling up.
+<img src="./screenshot-mobile.png" alt="2048 Hexagon on mobile" width="300" />
 
 Was quite a challenge to make the hexagons to work. I've used this guide to learn how to do it [Red Blob Games](https://www.redblobgames.com/grids/hexagons/)
 
@@ -26,7 +16,17 @@ Was quite a challenge to make the hexagons to work. I've used this guide to lear
 - **Firebase Firestore** for the leaderboard
 - Deployed to **GitHub Pages** via `gh-pages`
 
-![Gameplay](./game2.png)
+## Spawn rules
+
+Because this is not a square like the regular one I've been tweaking the game to make it winnable and as fair as possible. For example the small board is very tight,
+so it comes with power ups to help you reach 2048.
+
+| Board  | Cells | Starter spawn | Per-turn spawn count                  | Spawned tile values |
+| ------ | ----- | ------------- | ------------------------------------- | ------------------- |
+| Small  | 7     | 2 × `2`       | 1 tile                                | 100% `2` · 0% `4`   |
+| Big    | 19    | 3 × `2`       | 50% chance of 1 tile · 50% of 2 tiles | 80% `2` · 20% `4`   |
+
+Small never spawns a `4` — board pressure already comes from running out of space, so a stray high-value tile would be pure friction. Big can spawn 4s and occasionally adds two tiles at once to keep the larger board filling up.
 
 ## Local development
 
