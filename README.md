@@ -4,7 +4,7 @@ This is a hexagonal version of the classic [2048](https://play2048.co/).
 
 **[Play it here →](https://2048hexagon.com)**
 
-<img src="./screenshot-mobile.png" alt="2048 Hexagon on mobile" width="300" />
+<img src="./screenshot-mobile-small.png" alt="2048 Hexagon Small board on mobile in dark mode" width="300" /> <img src="./screenshot-mobile.png" alt="2048 Hexagon Big board on mobile in dark mode" width="300" />
 
 Was quite a challenge to make the hexagons to work. I've used this guide to learn how to do it [Red Blob Games](https://www.redblobgames.com/grids/hexagons/)
 

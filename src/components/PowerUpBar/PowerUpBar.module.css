@@ -208,4 +208,25 @@
     font-size: 10px;
     white-space: nowrap;
   }
+
+  .compact .item:first-child .tooltip {
+    left: 0;
+    transform: none;
+  }
+
+  .compact .item:last-child .tooltip {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+
+  .compact .item:first-child .tooltip::after {
+    left: 21px;
+  }
+
+  .compact .item:last-child .tooltip::after {
+    left: auto;
+    right: 21px;
+    transform: translateX(50%);
+  }
 }
