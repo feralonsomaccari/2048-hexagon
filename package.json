@@ -26,6 +26,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "solve:small": "node scripts/solveSmall.ts",
+    "solve:wizard": "node scripts/solveWizard.ts",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
   },

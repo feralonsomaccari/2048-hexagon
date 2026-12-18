@@ -6,9 +6,9 @@ const useGameTiles = (tileSet: gridElement[], radius: number) => {
   const [response, setResponse] = useState<gridElement[]>([]);
   const [error, setError] = useState<Error | null>(null);
 
-  const fetchTiles = async (newTileSet: gridElement[] = tileSet, newRadius: number = radius) => {
+  const fetchTiles = async (newTileSet: gridElement[] = tileSet, newRadius: number = radius, spawnValue?: number) => {
     try {
-      const result = getRNGPoints(newRadius, newTileSet, getBlockedPoints(newRadius));
+      const result = getRNGPoints(newRadius, newTileSet, getBlockedPoints(newRadius), spawnValue);
       setResponse([...addIds(result), ...newTileSet]);
     } catch (err) {
       setError(err instanceof Error ? err : new Error(String(err)));

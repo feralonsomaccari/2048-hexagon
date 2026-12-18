@@ -29,7 +29,8 @@ vi.mock("firebase/firestore", () => ({
 }));
 
 import { App } from ".";
-import { MAX_DOUBLE_BY_RADIUS, MAX_FREEZE_BY_RADIUS, MAX_REMOVE_BY_RADIUS, MAX_SWAP_BY_RADIUS, MAX_UNDO_BY_RADIUS, UNUSED_POWER_UP_BONUS_RATE } from "../../config/gameConfig";
+import { START_CHARGES_BY_RADIUS, UNUSED_POWER_UP_BONUS_RATE } from "../../config/gameConfig";
+import { getTotalCharges } from "../../utils/powerUpCharges";
 
 const MOVE_KEYS = ["q", "w", "e", "a", "s", "d"];
 
@@ -39,11 +40,7 @@ const WIN_SCORE = 2048;
 // Total power-up charges available on radius 1, derived from config so toggling
 // any power-up on or off in gameConfig keeps these expectations correct.
 const fullPowerUpBudget = (): number =>
-  (MAX_UNDO_BY_RADIUS[RADIUS_1] ?? 0) +
-  (MAX_REMOVE_BY_RADIUS[RADIUS_1] ?? 0) +
-  (MAX_SWAP_BY_RADIUS[RADIUS_1] ?? 0) +
-  (MAX_FREEZE_BY_RADIUS[RADIUS_1] ?? 0) +
-  (MAX_DOUBLE_BY_RADIUS[RADIUS_1] ?? 0);
+  Object.values(getTotalCharges(RADIUS_1)).reduce((sum, charges) => sum + charges, 0);
 
 const bonusFor = (unusedCharges: number): number =>
   Math.round(WIN_SCORE * UNUSED_POWER_UP_BONUS_RATE * unusedCharges);
@@ -116,10 +113,10 @@ describe("<App/>", () => {
       localStorage.clear();
     });
 
-    it("should start with 3 remaining undos shown on the power-up", async () => {
+    it("should start with the starting undos shown on the power-up", async () => {
       await renderFreshApp();
       await waitFor(() => {
-        expect(remainingUndos()).toBe(3);
+        expect(remainingUndos()).toBe(START_CHARGES_BY_RADIUS[RADIUS_1].undo);
       });
     });
 
@@ -137,7 +134,7 @@ describe("<App/>", () => {
         expect(screen.getByTestId("power-up-undo")).toBeInTheDocument();
       });
 
-      const totalUndos = MAX_UNDO_BY_RADIUS[RADIUS_1];
+      const totalUndos = START_CHARGES_BY_RADIUS[RADIUS_1].undo ?? 0;
       for (let used = 0; used < totalUndos; used += 1) {
         await makeAnyValidMove();
         expect(remainingUndos()).toBe(totalUndos - used);
@@ -194,7 +191,6 @@ const seedSavedGame = (overrides: Partial<savedGame>): void => {
     historyScore: 0,
     undoCount: 0,
     isUndoAvailable: false,
-    isMaxUndo: false,
     isWin: false,
     hasKeptPlaying: false,
     ...overrides,
@@ -290,6 +286,8 @@ describe("<App/> win overlay", () => {
       swapCount: 2,
       freezeCount: 2,
       doubleCount: 2,
+      holdCount: 1,
+      boostCount: 1,
     });
     await renderFreshApp();
 
@@ -413,8 +411,8 @@ describe("<App/> win overlay", () => {
   });
 });
 
-const FREEZE_CHARGES = MAX_FREEZE_BY_RADIUS[RADIUS_1];
-const DOUBLE_CHARGES = MAX_DOUBLE_BY_RADIUS[RADIUS_1];
+const FREEZE_CHARGES = START_CHARGES_BY_RADIUS[RADIUS_1].freeze ?? 0;
+const DOUBLE_CHARGES = START_CHARGES_BY_RADIUS[RADIUS_1].double ?? 0;
 
 const distinctTileSet = (): gridElement[] => [
   { x: -1, y: 1, z: 0, value: 2, id: 21 },
@@ -543,10 +541,10 @@ describe("<App/> double power-up", () => {
     expect(screen.getByTestId("power-up-double")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("does not expose tiles of value >= 1024 as double targets", async () => {
+  it("does not expose tiles of value >= 2048 as double targets", async () => {
     const tileSet: gridElement[] = [
       { x: -1, y: 1, z: 0, value: 256, id: 31 },
-      { x: 0, y: 1, z: -1, value: 1024, id: 32 },
+      { x: 0, y: 1, z: -1, value: 2048, id: 32 },
     ];
     seedSavedGame({ tileSet, hasKeptPlaying: true, movesCount: 1 });
     await renderFreshApp();
@@ -560,12 +558,12 @@ describe("<App/> double power-up", () => {
     });
 
     expect(screen.getAllByRole("button", { name: /Double tile/ })).toHaveLength(1);
-    expect(screen.getByRole("img", { name: "Tile 1024" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Tile 2048" })).toBeInTheDocument();
   });
 
-  it("disables the double power-up when no tile is <= 512", async () => {
+  it("disables the double power-up when no tile is <= 1024", async () => {
     const tileSet: gridElement[] = [
-      { x: -1, y: 1, z: 0, value: 1024, id: 41 },
+      { x: -1, y: 1, z: 0, value: 4096, id: 41 },
       { x: 0, y: 1, z: -1, value: 2048, id: 42 },
     ];
     seedSavedGame({ tileSet, hasKeptPlaying: true, movesCount: 1 });
@@ -596,5 +594,199 @@ describe("<App/> double power-up", () => {
 
     expect(screen.getByTestId("power-up-double")).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByTestId("power-up-double-charges")).toHaveTextContent(String(DOUBLE_CHARGES));
+  });
+});
+
+describe("<App/> milestone rewards", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  const pairOf = (value: number): gridElement[] => [
+    { x: 0, y: 0, z: 0, value, id: 51 },
+    { x: 0, y: -1, z: 1, value, id: 52 },
+  ];
+
+  const charges = (id: string) => Number(screen.getByTestId(`power-up-${id}-charges`).textContent);
+
+  it("earns a double and shows a toast when 128 is first reached", async () => {
+    seedSavedGame({ tileSet: pairOf(64), movesCount: 1, bestTile: 64 });
+    await renderFreshApp();
+    expect(charges("double")).toBe(1);
+
+    await act(async () => {
+      fireEvent.keyDown(document, { key: "w" });
+    });
+
+    await waitFor(() => expect(charges("double")).toBe(2));
+    expect(screen.getByTestId("achievement-toast")).toHaveTextContent("+1 Double");
+  });
+
+  it("pays a milestone only once when the move is undone and repeated", async () => {
+    seedSavedGame({ tileSet: pairOf(32), movesCount: 1, bestTile: 32 });
+    await renderFreshApp();
+    expect(charges("undo")).toBe(1);
+
+    await act(async () => {
+      fireEvent.keyDown(document, { key: "w" });
+    });
+    await waitFor(() => expect(charges("undo")).toBe(2));
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("power-up-undo"));
+    });
+    await waitFor(() => expect(charges("undo")).toBe(1));
+
+    await waitFor(() => {
+      fireEvent.keyDown(document, { key: "w" });
+      expect(screen.getByRole("img", { name: "Tile 64" })).toBeInTheDocument();
+    });
+    expect(charges("undo")).toBe(1);
+    expect(screen.getAllByTestId("achievement-toast")).toHaveLength(1);
+  });
+
+  it("makes undo usable right after earning it with none left", async () => {
+    seedSavedGame({ tileSet: pairOf(32), movesCount: 1, bestTile: 32, undoCount: 1 });
+    await renderFreshApp();
+    expect(screen.getByTestId("power-up-undo")).toBeDisabled();
+
+    await act(async () => {
+      fireEvent.keyDown(document, { key: "w" });
+    });
+
+    await waitFor(() => expect(screen.getByTestId("power-up-undo")).not.toBeDisabled());
+  });
+
+  it("keeps hold locked until 256 and does not replay toasts for a restored game", async () => {
+    seedSavedGame({ tileSet: pairOf(128), movesCount: 1, bestTile: 128 });
+    await renderFreshApp();
+    expect(charges("hold")).toBe(0);
+    expect(screen.getByTestId("power-up-hold")).toBeDisabled();
+    expect(screen.getByTestId("power-up-hold-tooltip")).toHaveTextContent("Reach 256 to earn one");
+    expect(screen.queryByTestId("achievement-toast")).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.keyDown(document, { key: "w" });
+    });
+
+    await waitFor(() => expect(charges("hold")).toBe(1));
+    await waitFor(() => expect(screen.getByTestId("power-up-hold")).not.toBeDisabled());
+  });
+});
+
+describe("<App/> hold and boost power-ups", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  const seedUnlocked = (overrides: Partial<savedGame> = {}) =>
+    seedSavedGame({ tileSet: distinctTileSet(), hasKeptPlaying: true, movesCount: 1, bestTile: 256, ...overrides });
+
+  const click = async (element: HTMLElement) => {
+    await act(async () => {
+      fireEvent.click(element);
+    });
+  };
+
+  const holdTile = async (value: number) => {
+    await click(screen.getByTestId("power-up-hold"));
+    await click(screen.getByRole("button", { name: `Hold tile ${value}` }));
+  };
+
+  it("takes a tile off the board and puts it back on the chosen cell", async () => {
+    seedUnlocked();
+    await renderFreshApp();
+
+    await holdTile(8);
+    expect(screen.getAllByTestId("tile")).toHaveLength(2);
+    expect(screen.getByTestId("power-up-hold-charges")).toHaveTextContent("8");
+
+    await click(screen.getByTestId("power-up-hold"));
+    const cells = screen.getAllByRole("button", { name: "Place 8 here" });
+    expect(cells).toHaveLength(5);
+    await click(cells[0]);
+
+    expect(screen.getAllByTestId("tile")).toHaveLength(3);
+    expect(screen.getByRole("img", { name: "Tile 8" })).toBeInTheDocument();
+    expect(screen.getByTestId("power-up-hold")).toBeDisabled();
+  });
+
+  it("keeps the held tile after a reload", async () => {
+    seedUnlocked();
+    const { unmount } = await renderFreshApp();
+    await holdTile(8);
+    unmount();
+
+    await renderFreshApp();
+    expect(screen.getByTestId("power-up-hold-charges")).toHaveTextContent("8");
+    expect(screen.getAllByTestId("tile")).toHaveLength(2);
+  });
+
+  it("does not duplicate the held tile when the previous move is undone", async () => {
+    seedUnlocked({ isUndoAvailable: true });
+    await renderFreshApp();
+    await holdTile(8);
+
+    await click(screen.getByTestId("power-up-undo"));
+
+    expect(screen.getAllByTestId("tile")).toHaveLength(3);
+    expect(screen.getByTestId("power-up-hold-charges")).toHaveTextContent("0");
+    expect(screen.getByTestId("power-up-hold")).toBeDisabled();
+  });
+
+  it("returns a placed tile to hold when the move before placing it is undone", async () => {
+    seedUnlocked({ isUndoAvailable: true, holdCount: 1, heldTile: 64, historyHeldTile: 64 });
+    await renderFreshApp();
+
+    await click(screen.getByTestId("power-up-hold"));
+    await click(screen.getAllByRole("button", { name: "Place 64 here" })[0]);
+    expect(screen.getAllByTestId("tile")).toHaveLength(4);
+
+    await click(screen.getByTestId("power-up-undo"));
+    expect(screen.getAllByTestId("tile")).toHaveLength(3);
+    expect(screen.getByTestId("power-up-hold-charges")).toHaveTextContent("64");
+  });
+
+  it("never lets the last tile be held", async () => {
+    seedUnlocked({ tileSet: [{ x: 0, y: 0, z: 0, value: 8, id: 61 }] });
+    await renderFreshApp();
+    expect(screen.getByTestId("power-up-hold")).toBeDisabled();
+  });
+
+  it("boost spawns a 32 on the next move and spends one charge", async () => {
+    seedUnlocked();
+    await renderFreshApp();
+    await click(screen.getByTestId("power-up-boost"));
+    expect(screen.getByTestId("power-up-boost")).toHaveAttribute("aria-pressed", "true");
+
+    for (const key of MOVE_KEYS) {
+      await act(async () => {
+        fireEvent.keyDown(document, { key });
+      });
+      if (screen.getByTestId("power-up-boost").getAttribute("aria-pressed") === "false") break;
+    }
+
+    await waitFor(() => expect(screen.getByRole("img", { name: "Tile 32" })).toBeInTheDocument());
+    expect(screen.getByTestId("power-up-boost-charges")).toHaveTextContent("0");
+  });
+
+  it("arms only one of freeze and boost at a time", async () => {
+    seedUnlocked();
+    await renderFreshApp();
+    await click(screen.getByTestId("power-up-freeze"));
+    await click(screen.getByTestId("power-up-boost"));
+    expect(screen.getByTestId("power-up-freeze")).toHaveAttribute("aria-pressed", "false");
+    await click(screen.getByTestId("power-up-freeze"));
+    expect(screen.getByTestId("power-up-boost")).toHaveAttribute("aria-pressed", "false");
   });
 });

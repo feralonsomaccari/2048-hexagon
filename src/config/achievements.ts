@@ -7,8 +7,6 @@ export type AchievementContext = {
   movesCount: number;
   isWin: boolean;
   hasKeptPlaying: boolean;
-  usedAnyPowerUp: boolean;
-  hadPowerUpsAvailable: boolean;
   maxComboThisMove: number;
   maxMergeStreak: number;
   revivedThisRun: boolean;
@@ -97,13 +95,6 @@ export const ACHIEVEMENTS: Achievement[] = [
     check: (ctx) => ctx.maxMergeStreak >= 16,
   },
   {
-    id: "purist",
-    name: "Purist",
-    description: "Win a game without using any power-up",
-    group: "general",
-    check: (ctx) => ctx.isWin && ctx.hadPowerUpsAvailable && !ctx.usedAnyPowerUp,
-  },
-  {
     id: "clutch",
     name: "Clutch",
     description: "Win a game after reviving from game over",
@@ -112,10 +103,12 @@ export const ACHIEVEMENTS: Achievement[] = [
   },
 ];
 
+const COMPLETIONIST_EXEMPT_IDS = new Set(["tile-r1-2048"]);
+
 export const COMPLETIONIST: Achievement = {
   id: "completionist",
   name: "Completionist",
-  description: "Unlock every other achievement",
+  description: "Unlock every other achievement (Hexagon Wizard is optional)",
   group: "general",
   check: () => false,
 };
@@ -123,4 +116,4 @@ export const COMPLETIONIST: Achievement = {
 export const ALL_ACHIEVEMENTS: Achievement[] = [...ACHIEVEMENTS, COMPLETIONIST];
 
 export const isCompletionistEarned = (unlockedIds: Set<string>): boolean =>
-  ACHIEVEMENTS.every((a) => unlockedIds.has(a.id));
+  ACHIEVEMENTS.every((a) => COMPLETIONIST_EXEMPT_IDS.has(a.id) || unlockedIds.has(a.id));

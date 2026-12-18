@@ -10,8 +10,6 @@ const baseCtx: AchievementContext = {
   movesCount: 0,
   isWin: false,
   hasKeptPlaying: false,
-  usedAnyPowerUp: false,
-  hadPowerUpsAvailable: true,
   maxComboThisMove: 0,
   maxMergeStreak: 0,
   revivedThisRun: false,

@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import styles from "./AchievementToast.module.css";
 import AchievementsIcon from "../AchievementsIcon";
-import { Achievement } from "../../config/achievements";
 import { playSound, vibrate } from "../../utils/soundManager";
 
 const TOAST_DURATION = 4000;
 const EXIT_DURATION = 240;
 
+export type ToastItem = {
+  id: string;
+  name: string;
+  description: string;
+  label?: string;
+  icon?: React.ReactNode;
+};
+
 type ToastProps = {
-  achievement: Achievement;
+  achievement: ToastItem;
   onDismiss: (id: string) => void;
 };
 
@@ -44,10 +51,10 @@ const AchievementToast = ({ achievement, onDismiss }: ToastProps) => {
       data-testid="achievement-toast"
     >
       <span className={styles.icon} aria-hidden="true">
-        <AchievementsIcon size={28} />
+        {achievement.icon ?? <AchievementsIcon size={28} />}
       </span>
       <div className={styles.body}>
-        <p className={styles.label}>Achievement unlocked</p>
+        <p className={styles.label}>{achievement.label ?? "Achievement unlocked"}</p>
         <p className={styles.name}>{achievement.name}</p>
         <p className={styles.description}>{achievement.description}</p>
       </div>
@@ -64,7 +71,7 @@ const AchievementToast = ({ achievement, onDismiss }: ToastProps) => {
 };
 
 type props = {
-  queue: Achievement[];
+  queue: ToastItem[];
   onDismiss: (id: string) => void;
 };
 

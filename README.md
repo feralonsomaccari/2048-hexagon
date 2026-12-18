@@ -19,7 +19,7 @@ Was quite a challenge to make the hexagons to work. I've used this guide to lear
 ## Spawn rules
 
 Because this is not a square like the regular one I've been tweaking the game to make it winnable and as fair as possible. For example the small board is very tight,
-so it comes with power ups to help you reach 2048.
+so its goal is 512 and you earn extra power ups when you first reach 32, 64, 128 and 256.
 
 | Board  | Cells | Starter spawn | Per-turn spawn count                  | Spawned tile values |
 | ------ | ----- | ------------- | ------------------------------------- | ------------------- |

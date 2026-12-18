@@ -43,7 +43,8 @@ const pickSpawnCount = (radius: number): number => {
 export function getRNGPoints(
   radius: number,
   userPoints: Point[] = [],
-  blockedPoints: Point[] = []
+  blockedPoints: Point[] = [],
+  spawnValue?: number
 ): (Point & { value: number })[] {
   const excluded = [...userPoints, ...blockedPoints];
   const availablePositions = getFieldPoints(radius).filter((a) =>
@@ -55,6 +56,7 @@ export function getRNGPoints(
     availablePositions.length,
     userPoints.length === 0 ? starterCount : pickSpawnCount(radius)
   );
-  const selectedValue = userPoints.length === 0 ? 2 : Math.random() < 1 - fourProbability ? 2 : 4;
+  const selectedValue =
+    spawnValue ?? (userPoints.length === 0 || Math.random() < 1 - fourProbability ? 2 : 4);
   return pickRandomN(availablePositions, pointsCount).map((p) => ({ ...p, value: selectedValue }));
 }

@@ -9,7 +9,7 @@ type props = {
   merged?: boolean;
   targeting?: boolean;
   targetable?: boolean;
-  targetingAction?: "remove" | "swap" | "double";
+  targetingAction?: "remove" | "swap" | "double" | "hold";
   selected?: boolean;
   removing?: boolean;
   winning?: boolean;
@@ -39,7 +39,9 @@ const Tile = ({ value, left, top, merged, targeting = false, targetable = true, 
       ? `Swap tile ${value}`
       : targetingAction === "double"
         ? `Double tile ${value}`
-        : `Remove tile ${value}`;
+        : targetingAction === "hold"
+          ? `Hold tile ${value}`
+          : `Remove tile ${value}`;
   const fontSize = fontSizeForValue(value);
 
   if (removing) {

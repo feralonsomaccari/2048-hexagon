@@ -14,8 +14,6 @@ const baseCtx: AchievementContext = {
   movesCount: 0,
   isWin: false,
   hasKeptPlaying: false,
-  usedAnyPowerUp: false,
-  hadPowerUpsAvailable: true,
   maxComboThisMove: 0,
   maxMergeStreak: 0,
   revivedThisRun: false,
@@ -62,20 +60,6 @@ describe("achievement checks", () => {
     expect(find("streak-16").check({ ...baseCtx, maxMergeStreak: 15 })).toBe(false);
   });
 
-  it("purist requires a win with no power-ups", () => {
-    expect(find("purist").check({ ...baseCtx, isWin: true, usedAnyPowerUp: false })).toBe(true);
-    expect(find("purist").check({ ...baseCtx, isWin: true, usedAnyPowerUp: true })).toBe(false);
-    expect(find("purist").check({ ...baseCtx, isWin: false, usedAnyPowerUp: false })).toBe(false);
-    expect(
-      find("purist").check({
-        ...baseCtx,
-        isWin: true,
-        usedAnyPowerUp: false,
-        hadPowerUpsAvailable: false,
-      })
-    ).toBe(false);
-  });
-
   it("clutch requires a win after reviving", () => {
     expect(find("clutch").check({ ...baseCtx, isWin: true, revivedThisRun: true })).toBe(true);
     expect(find("clutch").check({ ...baseCtx, isWin: true, revivedThisRun: false })).toBe(false);
@@ -94,5 +78,11 @@ describe("completionist", () => {
 
     const all = new Set(ACHIEVEMENTS.map((a) => a.id));
     expect(isCompletionistEarned(all)).toBe(true);
+  });
+
+  it("does not require Hexagon Wizard", () => {
+    const withoutWizard = new Set(ACHIEVEMENTS.map((a) => a.id));
+    expect(withoutWizard.delete("tile-r1-2048")).toBe(true);
+    expect(isCompletionistEarned(withoutWizard)).toBe(true);
   });
 });

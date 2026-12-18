@@ -40,6 +40,10 @@ type props = {
   onSwapSelect?: (tile: gridElement) => void;
   isDoubleMode?: boolean;
   onDoubleTile?: (tile: gridElement) => void;
+  isHoldMode?: boolean;
+  onHoldTile?: (tile: gridElement) => void;
+  placeValue?: number;
+  onPlaceTile?: (cell: { x: number; y: number; z: number }) => void;
   isFreezeArmed?: boolean;
   canReviveWithUndo?: boolean;
   undosRemaining?: number;
@@ -56,7 +60,7 @@ const DEFAULT_VIEWPORT = { width: 576, height: 800, isMobile: false };
 const naturalGridHeight = (radius: number) => 4 * radius * EDGE_H + TILE_HEIGHT;
 const naturalGridWidth = (radius: number) => 2 * radius * EDGE_W + TILE_WIDTH;
 
-const GameContainer = React.forwardRef<HTMLElement, props>(({ tileSet, grid, radius, resetGameHandler = () => { }, onTryAgain, isGameOver, isWin, dismissOverlay = () => { }, viewport = DEFAULT_VIEWPORT, pendingHighScore = false, score = 0, baseScore = score, powerUpBonus = 0, unusedPowerUps = 0, movesCount = 0, onSubmitHighScore, beatsHighScore = false, isRemoveMode = false, onRemoveTile, removingTileId = null, isSwapMode = false, selectedSwapTileId = null, onSwapSelect, isDoubleMode = false, onDoubleTile, isFreezeArmed = false, canReviveWithUndo = false, undosRemaining = 0, onReviveWithUndo }, ref) => {
+const GameContainer = React.forwardRef<HTMLElement, props>(({ tileSet, grid, radius, resetGameHandler = () => { }, onTryAgain, isGameOver, isWin, dismissOverlay = () => { }, viewport = DEFAULT_VIEWPORT, pendingHighScore = false, score = 0, baseScore = score, powerUpBonus = 0, unusedPowerUps = 0, movesCount = 0, onSubmitHighScore, beatsHighScore = false, isRemoveMode = false, onRemoveTile, removingTileId = null, isSwapMode = false, selectedSwapTileId = null, onSwapSelect, isDoubleMode = false, onDoubleTile, isHoldMode = false, onHoldTile, placeValue, onPlaceTile, isFreezeArmed = false, canReviveWithUndo = false, undosRemaining = 0, onReviveWithUndo }, ref) => {
 
   const innerRef = React.useRef<HTMLElement | null>(null);
   const [availableHeight, setAvailableHeight] = React.useState(0);
@@ -262,9 +266,9 @@ const GameContainer = React.forwardRef<HTMLElement, props>(({ tileSet, grid, rad
               merged={tile.merged}
               removing={isRemoving}
               winning={shineActive && tile.id != null && tile.id === winningTileId}
-              targeting={!isRemoving && (isRemoveMode || isSwapMode || isDoubleMode)}
+              targeting={!isRemoving && (isRemoveMode || isSwapMode || isDoubleMode || isHoldMode)}
               targetable={isDoubleMode ? tile.value <= DOUBLE_MAX_VALUE : true}
-              targetingAction={isDoubleMode ? "double" : isSwapMode ? "swap" : "remove"}
+              targetingAction={isDoubleMode ? "double" : isSwapMode ? "swap" : isHoldMode ? "hold" : "remove"}
               selected={isSwapMode && tile.id === selectedSwapTileId}
               onSelect={
                 isDoubleMode
@@ -275,6 +279,8 @@ const GameContainer = React.forwardRef<HTMLElement, props>(({ tileSet, grid, rad
                     ? onSwapSelect
                       ? () => onSwapSelect(tile)
                       : undefined
+                    : isHoldMode
+                      ? () => onHoldTile?.(tile)
                     : onRemoveTile
                       ? () => onRemoveTile(tile)
                       : undefined
@@ -283,7 +289,7 @@ const GameContainer = React.forwardRef<HTMLElement, props>(({ tileSet, grid, rad
             );
           })}
           {grid.map((coords, index) => (
-            <Block key={index} {...getPositionFromCoordinates(coords, radius)} x={coords.x} y={coords.y} z={coords.z} value={coords.value} />
+            <Block key={index} {...getPositionFromCoordinates(coords, radius)} x={coords.x} y={coords.y} z={coords.z} value={coords.value} placeValue={placeValue} onPlace={onPlaceTile} />
           ))}
         </div>
         {freezeVisible && <Snowfall exiting={freezeExiting} />}

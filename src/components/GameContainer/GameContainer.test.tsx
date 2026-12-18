@@ -206,14 +206,14 @@ describe("<GameContainer/>", () => {
     expect(onDoubleTile).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(Number) }));
   });
 
-  it("should not make tiles of value >= 1024 targetable in double mode", () => {
+  it("should not make tiles of value >= 2048 targetable in double mode", () => {
     const highTileSet = [
       { x: 1, y: 0, z: -1, value: 256, id: 1 },
-      { x: -1, y: 1, z: 0, value: 1024, id: 2 },
+      { x: -1, y: 1, z: 0, value: 2048, id: 2 },
     ];
     render(<GameContainer {...props} tileSet={highTileSet} isDoubleMode={true} onDoubleTile={vi.fn()} />);
     expect(screen.getAllByRole("button", { name: /Double tile/ })).toHaveLength(1);
-    expect(screen.getByRole("img", { name: "Tile 1024" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Tile 2048" })).toBeInTheDocument();
   });
 
   it("shows falling snowflakes when freeze is armed", () => {

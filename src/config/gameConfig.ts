@@ -4,7 +4,7 @@ export const FIREBASE_LOGS_ENABLED = false;
 export const DEFAULT_RADIUS = 1;
 
 export const WIN_TILE_BY_RADIUS: Record<number, number> = {
-  1: 2048,
+  1: 512,
   2: 2048,
   3: 2048,
   4: 2048,
@@ -13,46 +13,34 @@ export const WIN_TILE_BY_RADIUS: Record<number, number> = {
 export const LEADERBOARD_SIZE = 5;
 export const LEADERBOARD_SHOW_MOVES = true;
 export const MAX_NAME_LENGTH = 16;
-export const MAX_UNDO_BY_RADIUS: Record<number, number> = {
-  1: 3,
-  2: 0,
-  3: 0,
-  4: 0,
+export type ChargeId = "undo" | "removeTile" | "swap" | "freeze" | "double" | "hold" | "boost";
+
+export type Milestone = {
+  tile: number;
+  reward: ChargeId;
 };
 
-export const MAX_REMOVE_BY_RADIUS: Record<number, number> = {
-  1: 0,
-  2: 0,
-  3: 0,
-  4: 0,
+export const START_CHARGES_BY_RADIUS: Record<number, Partial<Record<ChargeId, number>>> = {
+  1: { undo: 1, freeze: 2, double: 1 },
 };
 
-export const MAX_SWAP_BY_RADIUS: Record<number, number> = {
-  1: 2,
-  2: 0,
-  3: 0,
-  4: 0,
+export const MILESTONES_BY_RADIUS: Record<number, Milestone[]> = {
+  1: [
+    { tile: 32, reward: "swap" },
+    { tile: 64, reward: "undo" },
+    { tile: 128, reward: "double" },
+    { tile: 256, reward: "hold" },
+    { tile: 256, reward: "boost" },
+  ],
 };
 
-export const MAX_FREEZE_BY_RADIUS: Record<number, number> = {
-  1: 2,
-  2: 0,
-  3: 0,
-  4: 0,
-};
+export const DOUBLE_MAX_VALUE = 1024;
 
-export const MAX_DOUBLE_BY_RADIUS: Record<number, number> = {
-  1: 2,
-  2: 0,
-  3: 0,
-  4: 0,
-};
-
-export const DOUBLE_MAX_VALUE = 512;
+export const BOOST_TILE_VALUE = 32;
 
 export const UNUSED_POWER_UP_BONUS_RATE = 0.03;
 
-export type PowerUpId = "undo" | "removeTile" | "swap" | "freeze" | "double" | "newGame";
+export type PowerUpId = ChargeId | "newGame";
 
 export type PowerUpDef = {
   id: PowerUpId;
@@ -86,7 +74,17 @@ export const POWER_UPS: PowerUpDef[] = [
   {
     id: "double",
     label: "Double",
-    description: "Double a tile's value (up to 512)",
+    description: "Double a tile's value (up to 1024)",
+  },
+  {
+    id: "hold",
+    label: "Hold",
+    description: "Take a tile off the board and put it back later",
+  },
+  {
+    id: "boost",
+    label: "Boost",
+    description: `Make the next new tile a ${BOOST_TILE_VALUE}`,
   },
   {
     id: "newGame",

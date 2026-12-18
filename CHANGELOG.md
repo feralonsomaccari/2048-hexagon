@@ -11,7 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Replace the hidden SEO block with a visible content section below the board.
 - Move the guide and strategy content to a new /how-to-play/ page, linked from the game menu.
 - Query leaderboard listeners only for the two board sizes in use, halving Firestore reads.
-- Purist achievement no longer unlocks on boards that have no power-ups.
+- Small board goal is now 512, and reaching 32, 64, 128 and 256 earns extra power-ups.
+- Add Hold and Boost power-ups, and let Double work on tiles up to 1024.
+- Remove the Purist achievement, and make Hexagon Wizard optional for Completionist.
 
 ## [0.26.2] - 2026-06-02
 

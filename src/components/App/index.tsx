@@ -3,7 +3,7 @@ import styles from "./App.module.css";
 import GameMenu from "../GameMenu";
 import Instructions from "../Instructions";
 import GameContainer from "../GameContainer";
-import PowerUpBar from "../PowerUpBar";
+import PowerUpBar, { POWER_UP_ICONS } from "../PowerUpBar";
 import Score from "../Score";
 import NewGameModal from "../NewGameMenu";
 import Modal from "../Modal";
@@ -29,7 +29,7 @@ import useSound from "../../hooks/useSound";
 import { initAudioUnlock } from "../../utils/soundManager";
 import useRemoteHighScores from "../../hooks/useRemoteHighScores";
 import useAchievements from "../../hooks/useAchievements";
-import AchievementToasts from "../AchievementToast";
+import AchievementToasts, { ToastItem } from "../AchievementToast";
 import AchievementsPanel from "../AchievementsPanel";
 import AdSlot from "../AdSlot";
 import {
@@ -39,9 +39,19 @@ import {
   loadLastRadius,
   saveLastRadius,
 } from "../../utils/savedGameStorage";
-import { DEFAULT_RADIUS, DOUBLE_MAX_VALUE, LEADERBOARD_SIZE, MAX_DOUBLE_BY_RADIUS, MAX_FREEZE_BY_RADIUS, MAX_REMOVE_BY_RADIUS, MAX_SWAP_BY_RADIUS, MAX_UNDO_BY_RADIUS, UNUSED_POWER_UP_BONUS_RATE, WIN_TILE_BY_RADIUS } from "../../config/gameConfig";
+import { BOOST_TILE_VALUE, DEFAULT_RADIUS, DOUBLE_MAX_VALUE, LEADERBOARD_SIZE, POWER_UPS, UNUSED_POWER_UP_BONUS_RATE, WIN_TILE_BY_RADIUS } from "../../config/gameConfig";
+import {
+  getGrantedCharges,
+  getNextMilestoneTile,
+  getReachedMilestones,
+  getTotalCharges,
+} from "../../utils/powerUpCharges";
 
 const initialSavedGame = loadSavedGame();
+const initialBestTile = Math.max(
+  initialSavedGame?.bestTile ?? 0,
+  ...(initialSavedGame?.tileSet ?? []).map((tile) => tile.value)
+);
 const initialRadius = initialSavedGame?.radius ?? loadLastRadius() ?? DEFAULT_RADIUS;
 
 export const App: React.FC = () => {
@@ -60,12 +70,13 @@ export const App: React.FC = () => {
 
   // Highest tile value ever produced this run; only grows, so removing the
   // biggest tile (Remove power-up) can't shrink it.
-  const [bestTile, setBestTile] = useState(initialSavedGame?.bestTile ?? 0);
+  const [bestTile, setBestTile] = useState(initialBestTile);
+  const [rewardQueue, setRewardQueue] = useState<ToastItem[]>([]);
+  const rewardedTileRef = useRef<number>(initialBestTile);
 
   const [isUndoAvailable, setIsUndoAvailable] = useState(initialSavedGame?.isUndoAvailable ?? false);
   const [undoCount, setUndoCount] = useState(initialSavedGame?.undoCount ?? 0)
   const [movesCount, setMovesCount] = useState(initialSavedGame?.movesCount ?? 0)
-  const [isMaxUndo, setIsMaxUndo] = useState(initialSavedGame?.isMaxUndo ?? false)
   const [removeCount, setRemoveCount] = useState(initialSavedGame?.removeCount ?? 0)
   const [isRemoveMode, setIsRemoveMode] = useState(false)
   const [removingTileId, setRemovingTileId] = useState<number | null>(null)
@@ -76,6 +87,13 @@ export const App: React.FC = () => {
   const [isFreezeArmed, setIsFreezeArmed] = useState(false)
   const [doubleCount, setDoubleCount] = useState(initialSavedGame?.doubleCount ?? 0)
   const [isDoubleMode, setIsDoubleMode] = useState(false)
+  const [holdCount, setHoldCount] = useState(initialSavedGame?.holdCount ?? 0)
+  const [heldTile, setHeldTile] = useState<number | null>(initialSavedGame?.heldTile ?? null)
+  const [historyHeldTile, setHistoryHeldTile] = useState<number | null>(initialSavedGame?.historyHeldTile ?? null)
+  const [isHoldMode, setIsHoldMode] = useState(false)
+  const [isPlaceMode, setIsPlaceMode] = useState(false)
+  const [boostCount, setBoostCount] = useState(initialSavedGame?.boostCount ?? 0)
+  const [isBoostArmed, setIsBoostArmed] = useState(false)
   const [historyScore, setHistoryScore] = useState(initialSavedGame?.historyScore ?? 0);
   const [maxScore, setMaxScore] = useLocalStorage<Record<string, number>>("maxScore", { 2: 0 });
   const { scores: highScores, submit: submitRemoteHighScore, isLoading: isHighScoresLoading, isRemote: isHighScoresRemote } = useRemoteHighScores();
@@ -102,19 +120,20 @@ export const App: React.FC = () => {
   const maxMergeStreakRef = useRef<number>(0);
   const revivedThisRunRef = useRef<boolean>(false);
 
-  const maxUndo = MAX_UNDO_BY_RADIUS[radius] ?? 0;
-  const maxRemove = MAX_REMOVE_BY_RADIUS[radius] ?? 0;
-  const removesRemaining = Math.max(0, maxRemove - removeCount);
-  const maxSwap = MAX_SWAP_BY_RADIUS[radius] ?? 0;
-  const swapsRemaining = Math.max(0, maxSwap - swapCount);
-  const maxFreeze = MAX_FREEZE_BY_RADIUS[radius] ?? 0;
-  const freezesRemaining = Math.max(0, maxFreeze - freezeCount);
-  const maxDouble = MAX_DOUBLE_BY_RADIUS[radius] ?? 0;
-  const doublesRemaining = Math.max(0, maxDouble - doubleCount);
+  const granted = getGrantedCharges(radius, bestTile);
+  const total = getTotalCharges(radius);
+  const undosRemaining = Math.max(0, granted.undo - undoCount);
+  const removesRemaining = Math.max(0, granted.removeTile - removeCount);
+  const swapsRemaining = Math.max(0, granted.swap - swapCount);
+  const freezesRemaining = Math.max(0, granted.freeze - freezeCount);
+  const doublesRemaining = Math.max(0, granted.double - doubleCount);
+  const holdsRemaining = Math.max(0, granted.hold - holdCount);
+  const boostsRemaining = Math.max(0, granted.boost - boostCount);
+  const isTargeting = isRemoveMode || isSwapMode || isDoubleMode || isHoldMode || isPlaceMode;
+  const hasEmptyCell = tileSet.length < grid.filter((cell) => !isBlocked(cell)).length;
   const hasDoubleTargets = tileSet.some((t) => t.value <= DOUBLE_MAX_VALUE);
 
-  const unusedUndos = Math.max(0, maxUndo - undoCount);
-  const unusedPowerUps = unusedUndos + removesRemaining + swapsRemaining + freezesRemaining + doublesRemaining;
+  const unusedPowerUps = undosRemaining + removesRemaining + swapsRemaining + freezesRemaining + doublesRemaining + holdsRemaining + boostsRemaining;
   const liveBonus = Math.round(score * UNUSED_POWER_UP_BONUS_RATE * unusedPowerUps);
 
   const powerUpBonus = bankedBonus ?? liveBonus;
@@ -155,29 +174,35 @@ export const App: React.FC = () => {
     return () => {
       document.removeEventListener("keydown", keyPressHandler);
     };
-  }, [tileSet, isMovementBlocked, score, isGameOver, isWin, isModalShown, isRemoveMode, isSwapMode, isDoubleMode, isFreezeArmed]);
+  }, [tileSet, isMovementBlocked, score, isGameOver, isWin, isModalShown, isTargeting, isFreezeArmed, isBoostArmed, heldTile]);
 
   useEffect(() => {
-    if (!isRemoveMode && !isSwapMode && !isDoubleMode && !isFreezeArmed) return;
+    if (!isTargeting && !isFreezeArmed && !isBoostArmed) return;
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       setIsRemoveMode(false);
       setIsSwapMode(false);
       setSelectedSwapTileId(null);
+      setIsHoldMode(false);
+      setIsPlaceMode(false);
       setIsDoubleMode(false);
       setIsFreezeArmed(false);
+      setIsBoostArmed(false);
     };
     document.addEventListener("keydown", handleEscape);
     return () => document.removeEventListener("keydown", handleEscape);
-  }, [isRemoveMode, isSwapMode, isDoubleMode, isFreezeArmed]);
+  }, [isTargeting, isFreezeArmed, isBoostArmed]);
 
   useEffect(() => {
     if (isGameOver || isWin) {
       setIsRemoveMode(false);
       setIsSwapMode(false);
       setSelectedSwapTileId(null);
+      setIsHoldMode(false);
+      setIsPlaceMode(false);
       setIsDoubleMode(false);
       setIsFreezeArmed(false);
+      setIsBoostArmed(false);
     }
   }, [isGameOver, isWin]);
 
@@ -233,10 +258,24 @@ export const App: React.FC = () => {
   }, [tileSet]);
 
   useEffect(() => {
-    if (undoCount >= maxUndo) {
-      setIsMaxUndo(true)
-    }
-  }, [undoCount, maxUndo])
+    const reached = getReachedMilestones(radius, rewardedTileRef.current, bestTile);
+    rewardedTileRef.current = bestTile;
+    if (!reached.length) return;
+    setRewardQueue((prev) => [
+      ...prev,
+      ...reached.map(({ tile, reward }) => {
+        const powerUp = POWER_UPS.find((def) => def.id === reward)!;
+        const Icon = POWER_UP_ICONS[reward];
+        return {
+          id: `reward-${tile}-${reward}`,
+          label: `You reached ${tile}`,
+          name: `+1 ${powerUp.label}`,
+          description: powerUp.description,
+          icon: <Icon size={28} />,
+        };
+      }),
+    ]);
+  }, [bestTile, radius]);
 
   useEffect(() => {
     if (!isWin) return;
@@ -273,18 +312,21 @@ export const App: React.FC = () => {
       historyScore,
       undoCount,
       isUndoAvailable,
-      isMaxUndo,
       removeCount,
       swapCount,
       freezeCount,
       doubleCount,
+      holdCount,
+      heldTile,
+      historyHeldTile,
+      boostCount,
       isWin,
       hasKeptPlaying,
       bankedBonus: bankedBonus ?? undefined,
       movesCount,
       bestTile,
     });
-  }, [tileSet, grid, score, radius, historyTileSet, historyScore, undoCount, isUndoAvailable, isMaxUndo, removeCount, swapCount, freezeCount, doubleCount, isWin, hasKeptPlaying, bankedBonus, isGameOver, movesCount, bestTile]);
+  }, [tileSet, grid, score, radius, historyTileSet, historyScore, undoCount, isUndoAvailable, removeCount, swapCount, freezeCount, doubleCount, holdCount, heldTile, historyHeldTile, boostCount, isWin, hasKeptPlaying, bankedBonus, isGameOver, movesCount, bestTile]);
 
   const updateTile = (
     tile: gridElement,
@@ -355,9 +397,8 @@ export const App: React.FC = () => {
     const clonedTileSet = structuredClone(tileSet);
     setHistoryTileSet(clonedTileSet);
     setHistoryScore(score);
-    if (!isMaxUndo) {
-      setIsUndoAvailable(true);
-    }
+    setHistoryHeldTile(heldTile);
+    setIsUndoAvailable(true);
 
     const tilesToBeRemoved: number[] = [];
     const mergeCounter = { count: 0 };
@@ -390,23 +431,30 @@ export const App: React.FC = () => {
     if (isFreezeArmed) {
       setFreezeCount((prev) => prev + 1);
       setIsFreezeArmed(false);
+      setIsBoostArmed(false);
       setIsMovementBlocked(false);
       return;
     }
 
+    const spawnValue = isBoostArmed ? BOOST_TILE_VALUE : undefined;
+    if (isBoostArmed) {
+      setBoostCount((prev) => prev + 1);
+      setIsBoostArmed(false);
+    }
+
     setTimeout(() => {
       restoredRef.current = false;
-      fetchTiles(updatedTileSet, radius);
+      fetchTiles(updatedTileSet, radius, spawnValue);
     }, 200);
   };
 
   useSwipe(boardRef, (direction) => {
-    if (isMovementBlocked || isGameOver || isWin || isModalShown || isRemoveMode || isSwapMode || isDoubleMode) return;
+    if (isMovementBlocked || isGameOver || isWin || isModalShown || isTargeting) return;
     updateTilesPos(direction);
   });
 
   const keyPressHandler = (event: KeyboardEvent): void => {
-    if (event.repeat || isMovementBlocked || isGameOver || isWin || isModalShown || isRemoveMode || isSwapMode || isDoubleMode) return;
+    if (event.repeat || isMovementBlocked || isGameOver || isWin || isModalShown || isTargeting) return;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
       event.preventDefault();
     }
@@ -453,20 +501,28 @@ export const App: React.FC = () => {
   const resetGameHandler = (newRadius: number): void => {
     setScore(0);
     setBestTile(0);
+    setRewardQueue([]);
+    rewardedTileRef.current = 0;
     setIsGameOver(false);
     setIsUndoAvailable(false);
     setUndoCount(0)
     setMovesCount(0)
-    setIsMaxUndo(false)
     setRemoveCount(0)
     setIsRemoveMode(false)
     setRemovingTileId(null)
     setSwapCount(0)
     setIsSwapMode(false)
     setSelectedSwapTileId(null)
+    setIsHoldMode(false);
+    setIsPlaceMode(false);
     setFreezeCount(0)
     setIsFreezeArmed(false)
+    setIsBoostArmed(false);
     setDoubleCount(0)
+    setHoldCount(0)
+    setHeldTile(null)
+    setHistoryHeldTile(null)
+    setBoostCount(0)
     setIsDoubleMode(false)
     setRadius(newRadius);
     setGrid(createHexGrid(newRadius));
@@ -547,20 +603,13 @@ export const App: React.FC = () => {
     if (isWin || isGameOver) return;
     setTileSet(historyTileSet);
     setScore(historyScore);
+    setHeldTile(historyHeldTile);
     setIsUndoAvailable(false);
     setUndoCount(prev => prev + 1)
-  }, [historyTileSet, historyScore, isWin, isGameOver]);
+  }, [historyTileSet, historyScore, historyHeldTile, isWin, isGameOver]);
 
   // Undo charges left this run; a revive spends one charge to roll the
   // game-over board back to the move before the loss.
-  const usedAnyPowerUp = undoCount + removeCount + swapCount + freezeCount + doubleCount > 0;
-  const hadPowerUpsAvailable =
-    (MAX_UNDO_BY_RADIUS[radius] ?? 0) +
-      (MAX_REMOVE_BY_RADIUS[radius] ?? 0) +
-      (MAX_SWAP_BY_RADIUS[radius] ?? 0) +
-      (MAX_FREEZE_BY_RADIUS[radius] ?? 0) +
-      (MAX_DOUBLE_BY_RADIUS[radius] ?? 0) >
-    0;
 
   useEffect(() => {
     if (!tileSet.length) return;
@@ -571,15 +620,12 @@ export const App: React.FC = () => {
       movesCount,
       isWin,
       hasKeptPlaying,
-      usedAnyPowerUp,
-      hadPowerUpsAvailable,
       maxComboThisMove: maxComboThisMoveRef.current,
       maxMergeStreak: maxMergeStreakRef.current,
       revivedThisRun: revivedThisRunRef.current,
     });
-  }, [bestTile, finalScore, movesCount, isWin, hasKeptPlaying, usedAnyPowerUp, hadPowerUpsAvailable, radius, tileSet.length, evaluate]);
+  }, [bestTile, finalScore, movesCount, isWin, hasKeptPlaying, radius, tileSet.length, evaluate]);
 
-  const undosRemaining = Math.max(0, maxUndo - undoCount);
   const canReviveWithUndo =
     isGameOver && !isWin && undosRemaining > 0 && historyTileSet.length > 0;
 
@@ -588,18 +634,21 @@ export const App: React.FC = () => {
     revivedThisRunRef.current = true;
     setTileSet(historyTileSet);
     setScore(historyScore);
+    setHeldTile(historyHeldTile);
     setBankedBonus(null);
     setUndoCount((prev) => prev + 1);
     setIsUndoAvailable(false);
     setIsGameOver(false);
     setPendingHighScore(false);
     playedGameOverRef.current = false;
-  }, [canReviveWithUndo, historyTileSet, historyScore]);
+  }, [canReviveWithUndo, historyTileSet, historyScore, historyHeldTile]);
 
   const toggleRemoveMode = useCallback(() => {
     if (isWin || isGameOver || isMovementBlocked || movesCount === 0) return;
     setIsSwapMode(false);
     setSelectedSwapTileId(null);
+    setIsHoldMode(false);
+    setIsPlaceMode(false);
     setIsDoubleMode(false);
     setIsRemoveMode((prev) => !prev);
   }, [isWin, isGameOver, isMovementBlocked, movesCount]);
@@ -620,6 +669,8 @@ export const App: React.FC = () => {
     if (isWin || isGameOver || isMovementBlocked || movesCount === 0) return;
     setIsRemoveMode(false);
     setSelectedSwapTileId(null);
+    setIsHoldMode(false);
+    setIsPlaceMode(false);
     setIsDoubleMode(false);
     setIsSwapMode((prev) => !prev);
   }, [isWin, isGameOver, isMovementBlocked, movesCount]);
@@ -652,7 +703,10 @@ export const App: React.FC = () => {
     setIsRemoveMode(false);
     setIsSwapMode(false);
     setSelectedSwapTileId(null);
+    setIsHoldMode(false);
+    setIsPlaceMode(false);
     setIsDoubleMode(false);
+    setIsBoostArmed(false);
     setIsFreezeArmed((prev) => !prev);
   }, [isWin, isGameOver, isMovementBlocked, movesCount]);
 
@@ -661,6 +715,8 @@ export const App: React.FC = () => {
     setIsRemoveMode(false);
     setIsSwapMode(false);
     setSelectedSwapTileId(null);
+    setIsHoldMode(false);
+    setIsPlaceMode(false);
     setIsDoubleMode((prev) => !prev);
   }, [isWin, isGameOver, isMovementBlocked, movesCount, hasDoubleTargets]);
 
@@ -674,6 +730,51 @@ export const App: React.FC = () => {
     setTileSet((prev) => prev.map((t) => (t.id === tile.id ? { ...t, value: newValue } : t)));
     play("move");
   }, [hasKeptPlaying, radius, play]);
+
+  const toggleHold = useCallback(() => {
+    if (isWin || isGameOver || isMovementBlocked || movesCount === 0) return;
+    setIsRemoveMode(false);
+    setIsSwapMode(false);
+    setSelectedSwapTileId(null);
+    setIsDoubleMode(false);
+    if (heldTile === null) setIsHoldMode((prev) => !prev);
+    else setIsPlaceMode((prev) => !prev);
+  }, [isWin, isGameOver, isMovementBlocked, movesCount, heldTile]);
+
+  const holdTileHandler = useCallback((tile: gridElement) => {
+    if (tile.id == null || tileSet.length < 2) return;
+    setHeldTile(tile.value);
+    setHoldCount((prev) => prev + 1);
+    setIsHoldMode(false);
+    setTileSet((prev) => prev.filter((t) => t.id !== tile.id));
+    play("move");
+  }, [tileSet.length, play]);
+
+  const placeTileHandler = useCallback((cell: { x: number; y: number; z: number }) => {
+    if (heldTile === null) return;
+    const { x, y, z } = cell;
+    setTileSet((prev) => [...prev, { x, y, z, value: heldTile, id: Math.random() }]);
+    setHeldTile(null);
+    setIsPlaceMode(false);
+    play("move");
+  }, [heldTile, play]);
+
+  const toggleBoost = useCallback(() => {
+    if (isWin || isGameOver || isMovementBlocked || movesCount === 0) return;
+    setIsRemoveMode(false);
+    setIsSwapMode(false);
+    setSelectedSwapTileId(null);
+    setIsDoubleMode(false);
+    setIsHoldMode(false);
+    setIsPlaceMode(false);
+    setIsFreezeArmed(false);
+    setIsBoostArmed((prev) => !prev);
+  }, [isWin, isGameOver, isMovementBlocked, movesCount]);
+
+  const dismissAnyToast = useCallback((id: string) => {
+    setRewardQueue((prev) => prev.filter((toast) => toast.id !== id));
+    dismissToast(id);
+  }, [dismissToast]);
 
   const onNewGameHandler = useCallback(() => {
     setIsModalShown(true);
@@ -701,7 +802,7 @@ export const App: React.FC = () => {
           <AchievementsPanel unlockedIds={unlockedIds} />
         </Modal>
       )}
-      <AchievementToasts queue={queue} onDismiss={dismissToast} />
+      <AchievementToasts queue={[...rewardQueue, ...queue]} onDismiss={dismissAnyToast} />
       <AdSlot placement="top" />
       <AdSlot placement="desktop-left" />
       <AdSlot placement="desktop-right" />
@@ -766,6 +867,10 @@ export const App: React.FC = () => {
           onSwapSelect={swapSelectHandler}
           isDoubleMode={isDoubleMode}
           onDoubleTile={doubleTileHandler}
+          isHoldMode={isHoldMode}
+          onHoldTile={holdTileHandler}
+          placeValue={isPlaceMode && heldTile !== null ? heldTile : undefined}
+          onPlaceTile={placeTileHandler}
           isFreezeArmed={isFreezeArmed}
           canReviveWithUndo={canReviveWithUndo}
           undosRemaining={undosRemaining}
@@ -777,57 +882,90 @@ export const App: React.FC = () => {
         >
           <PowerUpBar
             powerUps={{
-              ...(maxUndo > 0
+              ...(total.undo > 0
                 ? {
                     undo: {
                       onActivate: undoHandler,
-                      disabled: !isUndoAvailable || isGameOver || isRemoveMode || isSwapMode,
-                      charges: maxUndo - undoCount,
-                      maxCharges: maxUndo,
+                      disabled: !isUndoAvailable || isGameOver || isTargeting,
+                      charges: undosRemaining,
+                      maxCharges: granted.undo,
+                      nextChargeAt: getNextMilestoneTile(radius, bestTile, "undo"),
                     },
                   }
                 : {}),
-              ...(maxRemove > 0
+              ...(total.removeTile > 0
                 ? {
                     removeTile: {
                       onActivate: toggleRemoveMode,
                       disabled: isGameOver || movesCount === 0,
                       charges: removesRemaining,
-                      maxCharges: maxRemove,
+                      maxCharges: granted.removeTile,
+                      nextChargeAt: getNextMilestoneTile(radius, bestTile, "removeTile"),
                       active: isRemoveMode,
                     },
                   }
                 : {}),
-              ...(maxSwap > 0
+              ...(total.swap > 0
                 ? {
                     swap: {
                       onActivate: toggleSwapMode,
                       disabled: isGameOver || movesCount === 0,
                       charges: swapsRemaining,
-                      maxCharges: maxSwap,
+                      maxCharges: granted.swap,
+                      nextChargeAt: getNextMilestoneTile(radius, bestTile, "swap"),
                       active: isSwapMode,
                     },
                   }
                 : {}),
-              ...(maxFreeze > 0
+              ...(total.freeze > 0
                 ? {
                     freeze: {
                       onActivate: toggleFreeze,
                       disabled: isGameOver || movesCount === 0,
                       charges: freezesRemaining,
-                      maxCharges: maxFreeze,
+                      maxCharges: granted.freeze,
+                      nextChargeAt: getNextMilestoneTile(radius, bestTile, "freeze"),
                       active: isFreezeArmed,
                     },
                   }
                 : {}),
-              ...(maxDouble > 0
+              ...(total.double > 0
                 ? {
                     double: {
                       onActivate: toggleDoubleMode,
                       disabled: isGameOver || movesCount === 0 || !hasDoubleTargets,
                       charges: doublesRemaining,
-                      maxCharges: maxDouble,
+                      maxCharges: granted.double,
+                      nextChargeAt: getNextMilestoneTile(radius, bestTile, "double"),
                       active: isDoubleMode,
+                    },
+                  }
+                : {}),
+              ...(total.hold > 0
+                ? {
+                    hold: {
+                      onActivate: toggleHold,
+                      disabled:
+                        isGameOver ||
+                        movesCount === 0 ||
+                        (heldTile === null ? tileSet.length < 2 : !hasEmptyCell),
+                      charges: holdsRemaining,
+                      maxCharges: granted.hold,
+                      nextChargeAt: getNextMilestoneTile(radius, bestTile, "hold"),
+                      heldValue: heldTile ?? undefined,
+                      active: isHoldMode || isPlaceMode,
+                    },
+                  }
+                : {}),
+              ...(total.boost > 0
+                ? {
+                    boost: {
+                      onActivate: toggleBoost,
+                      disabled: isGameOver || movesCount === 0,
+                      charges: boostsRemaining,
+                      maxCharges: granted.boost,
+                      nextChargeAt: getNextMilestoneTile(radius, bestTile, "boost"),
+                      active: isBoostArmed,
                     },
                   }
                 : {}),

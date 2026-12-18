@@ -16,3 +16,35 @@
   clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0% 50%);
 }
 
+
+.placeable {
+  cursor: pointer;
+}
+
+.placeable::after {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+  background-color: var(--color-score-box);
+  opacity: 0.45;
+  animation: placePulse 1s ease-in-out infinite;
+}
+
+.placeable:hover::after,
+.placeable:focus-visible::after {
+  opacity: 0.8;
+  animation: none;
+}
+
+@keyframes placePulse {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeable::after {
+    animation: none;
+  }
+}
